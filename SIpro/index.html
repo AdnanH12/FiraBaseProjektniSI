@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To-Do Lista sa Firebase</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 600px;
+            width: 100%;
+        }
+
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+
+        .input-container {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        #taskInput {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        #taskInput:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        #addBtn {
+            padding: 15px 30px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        #addBtn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        #addBtn:active {
+            transform: translateY(0);
+        }
+
+        .status-message {
+            text-align: center;
+            padding: 10px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            font-weight: bold;
+            display: none;
+        }
+
+        .status-message.success {
+            background: #d4edda;
+            color: #155724;
+            display: block;
+        }
+
+        .status-message.error {
+            background: #f8d7da;
+            color: #721c24;
+            display: block;
+        }
+
+        #taskList {
+            list-style: none;
+        }
+
+        .task-item {
+            background: #f8f9fa;
+            padding: 15px;
+            margin-bottom: 10px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            transition: all 0.3s;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .task-item:hover {
+            background: #e9ecef;
+            transform: translateX(5px);
+        }
+
+        .task-item.completed {
+            opacity: 0.6;
+        }
+
+        .task-item.completed .task-text {
+            text-decoration: line-through;
+            color: #6c757d;
+        }
+
+        .checkbox {
+            width: 24px;
+            height: 24px;
+            cursor: pointer;
+            accent-color: #667eea;
+        }
+
+        .task-text {
+            flex: 1;
+            font-size: 16px;
+            color: #333;
+            word-break: break-word;
+        }
+
+        .delete-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .delete-btn:hover {
+            background: #c82333;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #6c757d;
+            font-size: 18px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #667eea;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>📝 Moja To-Do Lista</h1>
+        
+        <div id="statusMessage" class="status-message"></div>
+
+        <div class="input-container">
+            <input type="text" id="taskInput" placeholder="Unesite novi zadatak...">
+            <button id="addBtn">Dodaj</button>
+        </div>
+
+        <div id="loading" class="loading" style="display: none;">Učitavanje...</div>
+        <ul id="taskList"></ul>
+        <div id="emptyState" class="empty-state" style="display: none;">
+            Nema zadataka. Dodajte prvi zadatak! 🎯
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+    <script>
+        // Firebase konfiguracija
+        const firebaseConfig = {
+            apiKey: "AIzaSyAethfCup0eQrBk9MGIpySMOkgkTUyLTzM",
+            authDomain: "projektnizadataksi.firebaseapp.com",
+            databaseURL: "https://projektnizadataksi-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "projektnizadataksi",
+            storageBucket: "projektnizadataksi.firebasestorage.app",
+            messagingSenderId: "206768293896",
+            appId: "1:206768293896:web:8b4f73dbef5d1bd878a9bd"
+        };
+
+        // Inicijalizacija Firebase
+        let app, database;
+        try {
+            app = firebase.initializeApp(firebaseConfig);
+            database = firebase.database();
+            showStatus('Firebase povezan!', 'success');
+        } catch (error) {
+            showStatus('Greška pri povezivanju sa Firebase! Provjerite konfiguraciju.', 'error');
+            console.error('Firebase greška:', error);
+        }
+
+        // DOM elementi
+        const taskInput = document.getElementById('taskInput');
+        const addBtn = document.getElementById('addBtn');
+        const taskList = document.getElementById('taskList');
+        const emptyState = document.getElementById('emptyState');
+        const loading = document.getElementById('loading');
+
+        // Funkcija za prikaz statusne poruke
+        function showStatus(message, type) {
+            const statusEl = document.getElementById('statusMessage');
+            statusEl.textContent = message;
+            statusEl.className = `status-message ${type}`;
+            setTimeout(() => {
+                statusEl.style.display = 'none';
+            }, 3000);
+        }
+
+        // Dodavanje novog zadatka
+        function addTask() {
+            const taskText = taskInput.value.trim();
+            
+            if (taskText === '') {
+                showStatus('Molimo unesite zadatak!', 'error');
+                return;
+            }
+
+            const newTaskRef = database.ref('tasks').push();
+            newTaskRef.set({
+                text: taskText,
+                completed: false,
+                timestamp: Date.now()
+            }).then(() => {
+                taskInput.value = '';
+                showStatus('Zadatak dodan!', 'success');
+            }).catch((error) => {
+                showStatus('Greška pri dodavanju zadatka!', 'error');
+                console.error('Greška:', error);
+            });
+        }
+
+        // Ažuriranje zadatka (označavanje kao završenog)
+        function toggleTask(taskId, currentStatus) {
+            database.ref(`tasks/${taskId}`).update({
+                completed: !currentStatus
+            }).catch((error) => {
+                showStatus('Greška pri ažuriranju zadatka!', 'error');
+                console.error('Greška:', error);
+            });
+        }
+
+        // Brisanje zadatka
+        function deleteTask(taskId) {
+            if (confirm('Da li ste sigurni da želite obrisati ovaj zadatak?')) {
+                database.ref(`tasks/${taskId}`).remove()
+                    .then(() => {
+                        showStatus('Zadatak obrisan!', 'success');
+                    })
+                    .catch((error) => {
+                        showStatus('Greška pri brisanju zadatka!', 'error');
+                        console.error('Greška:', error);
+                    });
+            }
+        }
+
+        // Kreiranje HTML elementa za zadatak
+        function createTaskElement(taskId, taskData) {
+            const li = document.createElement('li');
+            li.className = `task-item ${taskData.completed ? 'completed' : ''}`;
+            
+            li.innerHTML = `
+                <input type="checkbox" class="checkbox" ${taskData.completed ? 'checked' : ''}>
+                <span class="task-text">${taskData.text}</span>
+                <button class="delete-btn">Obriši</button>
+            `;
+
+            const checkbox = li.querySelector('.checkbox');
+            checkbox.addEventListener('change', () => toggleTask(taskId, taskData.completed));
+
+            const deleteBtn = li.querySelector('.delete-btn');
+            deleteBtn.addEventListener('click', () => deleteTask(taskId));
+
+            return li;
+        }
+
+        // Slušanje promjena u bazi podataka
+        function listenToTasks() {
+            loading.style.display = 'block';
+            
+            database.ref('tasks').on('value', (snapshot) => {
+                loading.style.display = 'none';
+                taskList.innerHTML = '';
+                
+                const tasks = snapshot.val();
+                
+                if (!tasks) {
+                    emptyState.style.display = 'block';
+                    return;
+                }
+                
+                emptyState.style.display = 'none';
+                
+                // Sortiranje zadataka po vremenu kreiranja
+                const sortedTasks = Object.entries(tasks).sort((a, b) => 
+                    (b[1].timestamp || 0) - (a[1].timestamp || 0)
+                );
+                
+                sortedTasks.forEach(([taskId, taskData]) => {
+                    const taskElement = createTaskElement(taskId, taskData);
+                    taskList.appendChild(taskElement);
+                });
+            });
+        }
+
+        // Event listeneri
+        addBtn.addEventListener('click', addTask);
+        taskInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                addTask();
+            }
+        });
+
+        // Pokretanje aplikacije
+        if (database) {
+            listenToTasks();
+        }
+    </script>
+</body>
+</html>
